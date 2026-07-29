@@ -3,6 +3,7 @@
   "regions": ["sin1"],
   "crons": [
     { "path": "/api/cron/ingest", "schedule": "0 0 * * *" },
-    { "path": "/api/cron/briefing", "schedule": "0 1 * * 1" }
+    { "path": "/api/cron/briefing", "schedule": "0 1 * * 1" },
+    { "path": "/api/cron/tts", "schedule": "30 2 * * *" }
   ]
 }

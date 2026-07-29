@@ -19,6 +19,9 @@
 - **Verification Agent (เฟส 3)** — `/api/verify` ตรวจข่าว/โพสต์เทียบข้อมูลทางการสด
   (ใช้ Claude ถ้าตั้ง `ANTHROPIC_API_KEY`, ไม่งั้น fallback heuristic)
 - **แจ้งเตือน LINE (เฟส 3)** — push เมื่อจุดใดถึงระดับเสี่ยงสูง/รุนแรง (มี dedupe)
+- **TTS Automation (เฟส 4)** — `/api/cron/tts` ลูปตั้งเวลา ตรวจเนื้อหาใหม่ →
+  แปลงเป็นข้อความมาตรฐาน → สังเคราะห์เสียง ElevenLabs พร้อม dedupe + quota pacing
+  แหล่งตั้งต้น Seedlings LMS · รายละเอียดใน **[`TTS_AUTOMATION.md`](TTS_AUTOMATION.md)**
 
 ## ตั้งค่า (ทั้งหมด optional — ไม่ตั้งก็ดีพลอย/รันได้)
 
@@ -30,6 +33,7 @@
 | `CRON_SECRET` | endpoint `/api/cron/*` เปิดเรียกได้ (dev เท่านั้น) — **ควรตั้งบน prod** |
 | `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_TARGET_ID` | ไม่ส่งแจ้งเตือน/บรีฟ |
 | `ANTHROPIC_API_KEY` | `/api/verify` ใช้ heuristic แทน LLM |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | `/api/cron/tts` รันเป็น dry-run (ประเมินราคา ไม่เสียเครดิต) |
 
 **Cron** กำหนดใน `vercel.json` (region `sin1`): ingest รายวัน 07:00 ICT, briefing จันทร์ 08:00 ICT
 
@@ -64,14 +68,18 @@ push แล้วเชื่อม repo กับ Vercel ได้เลย (�
 | `app/api/earthquakes/route.ts` | ดึงฟีดแผ่นดินไหว USGS |
 | `lib/preparedness.ts` | ปฏิทินเตรียมตัว 12 เดือน + ผลตรวจสอบโพสต์ |
 | `lib/sources.ts` | parser ENSO/แผ่นดินไหว + รายการแหล่งข้อมูล |
-| `supabase/schema.sql` | schema ฐานข้อมูล (เฟส 2) |
+| `supabase/schema.sql` | schema ฐานข้อมูล (เฟส 2 + ตาราง TTS เฟส 4) |
+| `lib/tts/` | ระบบ TTS automation — pipeline · profile · normalize · budget |
+| `app/api/cron/tts/route.ts` | ลูป TTS ตั้งเวลา |
+| `scripts/tts.mjs` | CLI: `npm run tts -- status\|voices\|preview\|run` |
 
 ## โรดแมป
 
 - **เฟส 1:** MVP dashboard — ENSO + แผ่นดินไหวสด + ปฏิทินเตรียมตัว + fact-check ✅
 - **เฟส 2:** ความเสี่ยงรายจุดสด H×E×V หลายจุด/6 ภาคส่วน + Open-Meteo + schema ✅
 - **เฟส 3:** Cron ingestion + persistence + Verification Agent + แจ้งเตือน/บรีฟ LINE ✅
-- **เฟส 4 (ถัดไป):** แหล่งข้อมูลไทย (TMD/ชลประทาน/Air4Thai) + provision Supabase จริง + แผนที่หลายจุด
+- **เฟส 4:** TTS automation loop (ElevenLabs) — dedupe + quota pacing + Seedlings LMS adapter ✅
+- **เฟส 5 (ถัดไป):** แหล่งข้อมูลไทย (TMD/ชลประทาน/Air4Thai) + provision Supabase จริง + แผนที่หลายจุด
 
 ## ข้อจำกัด
 
