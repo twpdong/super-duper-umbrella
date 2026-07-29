@@ -106,3 +106,68 @@ create table if not exists alerts (
   sent_at     timestamptz,
   created_at  timestamptz not null default now()
 );
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- TTS automation (ElevenLabs) — ตารางสำหรับลูป check → revise → execute
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- ผลการเรนเดอร์เสียงแต่ละชิ้น — ตารางนี้คือ "ตัวกันจ่ายซ้ำ"
+-- render_key = hash(ข้อความหลัง normalize + profile_hash + voice_id + model_id)
+create table if not exists tts_renders (
+  render_key      text primary key,
+  source          text not null,           -- 'seedlings'
+  item_id         text not null,           -- id ของบทเรียนในระบบต้นทาง
+  title           text,
+  profile_hash    text not null,           -- ลายเซ็นชุดคำสั่งที่ใช้เรนเดอร์
+  profile_version text,
+  model_id        text,
+  voice_id        text,
+  chars           integer not null default 0,
+  segments        integer not null default 0,
+  credits         integer not null default 0,
+  audio_url       text,
+  status          text not null default 'ok',   -- 'ok' | 'error'
+  error           text,
+  duration_ms     integer,
+  created_at      timestamptz not null default now()
+);
+create index if not exists idx_tts_renders_item on tts_renders (source, item_id, created_at desc);
+create index if not exists idx_tts_renders_profile on tts_renders (profile_hash);
+
+-- log รอบการทำงาน (1 แถว = 1 cron tick) — ใช้เป็น watermark ของรอบถัดไปด้วย
+create table if not exists tts_runs (
+  id                bigserial primary key,
+  run_id            text not null,
+  source            text not null,
+  started_at        timestamptz not null,
+  finished_at       timestamptz,
+  profile_hash      text not null,
+  profile_version   text,
+  code_revision     text,
+  full_scan         boolean not null default false,
+  dry_run           boolean not null default false,
+  fetched           integer not null default 0,
+  rendered          integer not null default 0,
+  skipped_unchanged integer not null default 0,
+  skipped_blocked   integer not null default 0,
+  skipped_budget    integer not null default 0,
+  credits_spent     integer not null default 0,
+  quota_used        integer,
+  quota_limit       integer,
+  errors            jsonb,
+  created_at        timestamptz not null default now()
+);
+create index if not exists idx_tts_runs_time on tts_runs (started_at desc);
+
+-- (ทางเลือก) เนื้อหาต้นทางแบบเก็บใน Supabase — ใช้เมื่อ SEEDLINGS_MODE=supabase
+create table if not exists seedlings_lessons (
+  id         text primary key,
+  title      text not null,
+  content    text not null,
+  lang       text default 'auto',      -- 'th' | 'en' | 'auto'
+  priority   integer default 50,       -- 0–100 สูง = ทำก่อนเมื่องบจำกัด
+  url        text,
+  voice_id   text,
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_seedlings_updated on seedlings_lessons (updated_at desc);
