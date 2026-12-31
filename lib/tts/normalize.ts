@@ -12,6 +12,15 @@
 import type { Lang, NormalizeIssue, NormalizeResult, Segment } from "./types";
 import type { RenderProfile } from "./profile";
 
+// ── เครื่องหมายภายในสำหรับ "ที่นี่เคยเป็นหัวข้อ" ──
+// พอ clean() ตัด '#' ของ markdown ทิ้ง หัวข้อจะเหลือเป็นบรรทัดที่ไม่มีเครื่องหมาย
+// จบประโยค ตัวตัดท่อนจึงมองเป็นข้อความไหลต่อเนื่อง แล้วเอาหัวข้อไปต่อ "ท้าย"
+// ท่อนก่อนหน้า — หัวข้อจึงหลุดจากเนื้อหาที่มันเกริ่น
+// เราจึงปักหมุดไว้ตอนทำความสะอาด แล้วให้ตัวตัดท่อนขึ้นท่อนใหม่ตรงนั้นเสมอ
+// (อักขระนี้ถูกถอดออกก่อนเข้า TTS และก่อนนับอักขระ — ไม่มีทางหลุดไปเป็นเสียง)
+const HEADING_MARK = "\u0001";
+const HEADING_MARK_RE = /\u0001/g;
+
 // ── ตรวจภาษา (คร่าว ๆ แต่พอสำหรับเลือกเสียง/คำอ่าน) ──
 const THAI_RE = /[฀-๿]/g;
 const LATIN_RE = /[A-Za-z]/g;
@@ -106,7 +115,8 @@ function clean(raw: string, p: RenderProfile): { text: string; codeChars: number
   if (p.clean.stripMarkdown) {
     t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, " "); // รูป
     t = t.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"); // ลิงก์ → เก็บแต่ข้อความ
-    t = t.replace(/^\s{0,3}#{1,6}\s+/gm, ""); // หัวข้อ
+    // หัวข้อ: ตัด '#' ทิ้งแต่ปักหมุดไว้ ให้ตัวตัดท่อนรู้ว่าต้องขึ้นท่อนใหม่
+    t = t.replace(/^\s{0,3}#{1,6}\s+(.*)$/gm, `${HEADING_MARK}$1`);
     t = t.replace(/^\s{0,3}>\s?/gm, ""); // blockquote
     t = t.replace(/^\s*[-*+]\s+/gm, ""); // bullet
     t = t.replace(/^\s*\d+[.)]\s+/gm, ""); // เลขข้อ
@@ -167,16 +177,25 @@ function applyLexicon(text: string, p: RenderProfile, lang: "th" | "en" | "mixed
 
 // ── ตัดท่อน ──
 // ลำดับ: ย่อหน้า → ประโยค → วรรค (ภาษาไทยใช้เว้นวรรคแทนจุด) → หั่นแข็ง
-function splitSentences(text: string): string[] {
+interface Piece {
+  text: string;
+  breakBefore: boolean; // true = ต้องขึ้นท่อนใหม่ก่อนชิ้นนี้ (หัวข้อ)
+}
+
+function splitSentences(text: string): Piece[] {
   const paras = text.split(/\n{2,}/);
-  const out: string[] = [];
+  const out: Piece[] = [];
   for (const para of paras) {
     const lines = para.split(/\n/);
     for (const line of lines) {
       const parts = line.split(/(?<=[.!?…。！？])\s+/);
       for (const s of parts) {
-        const trimmed = s.trim();
-        if (trimmed) out.push(trimmed);
+        const raw = s.trim();
+        if (!raw) continue;
+        const breakBefore = raw.startsWith(HEADING_MARK);
+        // ถอดหมุดออกให้หมดก่อนส่งต่อ — ข้อความที่เข้า TTS ต้องสะอาดเสมอ
+        const cleaned = raw.replace(HEADING_MARK_RE, "").trim();
+        if (cleaned) out.push({ text: cleaned, breakBefore });
       }
     }
   }
@@ -214,16 +233,20 @@ function safeBoundary(s: string, idx: number): number {
   return i;
 }
 
-function chunk(sentences: string[], p: RenderProfile): string[] {
+function chunk(pieces: Piece[], p: RenderProfile): string[] {
   const { targetChars, maxChars, minChars, joinShortTail } = p.chunk;
   const chunks: string[] = [];
   let cur = "";
 
-  for (const s of sentences) {
-    for (const piece of s.length > maxChars ? hardSplit(s, maxChars) : [s]) {
+  for (const s of pieces) {
+    const parts = s.text.length > maxChars ? hardSplit(s.text, maxChars) : [s.text];
+    for (let i = 0; i < parts.length; i++) {
+      const piece = parts[i];
+      // หัวข้อต้อง "นำ" ท่อนของตัวเอง ไม่ใช่ไปห้อยท้ายท่อนก่อนหน้า
+      const forceBreak = s.breakBefore && i === 0;
       if (!cur) {
         cur = piece;
-      } else if (cur.length + 1 + piece.length <= targetChars) {
+      } else if (!forceBreak && cur.length + 1 + piece.length <= targetChars) {
         cur += " " + piece;
       } else {
         chunks.push(cur);
@@ -309,7 +332,8 @@ function gate(
 export function normalize(raw: string, lang: Lang, p: RenderProfile): NormalizeResult {
   const rawLen = raw.length;
   const cleaned = clean(raw, p);
-  const cleanedLen = cleaned.text.length;
+  // หมุดหัวข้อเป็นเรื่องภายใน ห้ามนับเป็นอักขระและห้ามให้ประตูคุณภาพเห็น
+  const cleanedLen = cleaned.text.replace(HEADING_MARK_RE, "").length;
   const detected = lang === "auto" ? detectLang(cleaned.text) : lang === "th" ? "th" : "en";
 
   let text = applyLexicon(cleaned.text, p, detected);
@@ -322,7 +346,7 @@ export function normalize(raw: string, lang: Lang, p: RenderProfile): NormalizeR
     text = text.slice(0, safeBoundary(text, p.gate.maxCharsPerItem)).trim();
   }
 
-  const issues = gate(text, p, {
+  const issues = gate(text.replace(HEADING_MARK_RE, ""), p, {
     codeChars: cleaned.codeChars,
     linkChars: cleaned.linkChars,
     rawLen,

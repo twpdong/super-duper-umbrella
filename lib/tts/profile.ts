@@ -15,7 +15,8 @@
 
 import { stableHash } from "./hash";
 
-export const PROFILE_VERSION = "1.0.0";
+// 1.1.0 — หัวข้อขึ้นท่อนใหม่เสมอ (เดิมหัวข้อไปห้อยท้ายท่อนก่อนหน้า)
+export const PROFILE_VERSION = "1.1.0";
 
 export interface LexiconEntry {
   // regex string (case-insensitive, global) → คำอ่าน
