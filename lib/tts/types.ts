@@ -47,6 +47,11 @@ export interface NormalizeResult {
   issues: NormalizeIssue[];
   blocked: boolean; // true = ไม่ควรส่งเข้า TTS (กันเผาเครดิตทิ้ง)
   langDetected: "th" | "en" | "mixed";
+  thaiRatio: number; // สัดส่วนอักขระไทยต่อ (ไทย+ละติน) 0..1
+  // ภาษาที่จะบอก ElevenLabs เสมอ — ห้ามเป็น undefined
+  // เนื้อหาปนสองภาษา (บทฝึกคำศัพท์) ถ้าไม่บอกภาษา โมเดลจะเดาจากข้อความ
+  // ที่มีอังกฤษเยอะ แล้วอ่านอักษรไทยด้วยหน่วยเสียงอังกฤษ = ฟังไม่รู้เรื่อง
+  languageCode: "th" | "en";
 }
 
 // ── แผนงาน 1 ชิ้น หลังผ่าน check + revise + budget ──

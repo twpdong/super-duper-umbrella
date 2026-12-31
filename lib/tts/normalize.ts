@@ -25,15 +25,32 @@ const HEADING_MARK_RE = /\u0001/g;
 const THAI_RE = /[฀-๿]/g;
 const LATIN_RE = /[A-Za-z]/g;
 
-export function detectLang(text: string): "th" | "en" | "mixed" {
+export function thaiRatio(text: string): number {
   const thai = (text.match(THAI_RE) ?? []).length;
   const latin = (text.match(LATIN_RE) ?? []).length;
   const total = thai + latin;
-  if (total === 0) return "en";
-  const thaiRatio = thai / total;
-  if (thaiRatio > 0.8) return "th";
-  if (thaiRatio < 0.2) return "en";
+  return total === 0 ? 0 : thai / total;
+}
+
+export function detectLang(text: string): "th" | "en" | "mixed" {
+  const thai = (text.match(THAI_RE) ?? []).length;
+  const latin = (text.match(LATIN_RE) ?? []).length;
+  if (thai + latin === 0) return "en";
+  const r = thai / (thai + latin);
+  if (r > 0.8) return "th";
+  if (r < 0.2) return "en";
   return "mixed";
+}
+
+// ── ภาษาที่จะ "บอก" ElevenLabs ──
+// ต้องได้ค่าเสมอ ห้ามคืน undefined: การไม่บอกภาษาแปลว่าปล่อยให้โมเดลเดาเอง
+// จากข้อความ และบทเรียนสอนภาษาจะมีศัพท์อังกฤษปนเยอะจนเดาพลาดเป็นอังกฤษ
+// แล้วอ่านอักษรไทยด้วยหน่วยเสียงอังกฤษ ผลคือเสียงที่ฟังไม่ออกทั้งสองภาษา
+// เนื้อหาปน ให้ยึด "สคริปต์ที่เป็นเนื้อหลัก" เป็นภาษาของเสียง
+export function resolveLanguageCode(detected: "th" | "en" | "mixed", ratio: number): "th" | "en" {
+  if (detected === "th") return "th";
+  if (detected === "en") return "en";
+  return ratio >= 0.5 ? "th" : "en";
 }
 
 // ── ตัวเลขไทย: 1,250 → หนึ่งพันสองร้อยห้าสิบ ──
@@ -346,6 +363,9 @@ export function normalize(raw: string, lang: Lang, p: RenderProfile): NormalizeR
     text = text.slice(0, safeBoundary(text, p.gate.maxCharsPerItem)).trim();
   }
 
+  // วัดสัดส่วนจากข้อความสุดท้ายที่จะถูกพูดจริง ไม่ใช่ต้นฉบับดิบ
+  const ratio = thaiRatio(text.replace(HEADING_MARK_RE, ""));
+
   const issues = gate(text.replace(HEADING_MARK_RE, ""), p, {
     codeChars: cleaned.codeChars,
     linkChars: cleaned.linkChars,
@@ -366,5 +386,7 @@ export function normalize(raw: string, lang: Lang, p: RenderProfile): NormalizeR
     issues,
     blocked,
     langDetected: detected,
+    thaiRatio: ratio,
+    languageCode: resolveLanguageCode(detected, ratio),
   };
 }
