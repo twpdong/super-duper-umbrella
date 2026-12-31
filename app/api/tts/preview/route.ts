@@ -32,6 +32,8 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     profile: { version: profile.version, hash: profileHash(profile) },
     langDetected: result.langDetected,
+    thaiRatio: Number(result.thaiRatio.toFixed(3)),
+    languageCode: result.languageCode, // ภาษาที่จะบอก ElevenLabs จริง ๆ
     blocked: result.blocked,
     issues: result.issues,
     rawChars: result.rawChars,
