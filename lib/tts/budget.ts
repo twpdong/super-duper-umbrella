@@ -9,7 +9,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { BudgetPlan } from "./types";
-import { MODELS, type ModelTier, type Subscription } from "./elevenlabs";
+import {
+  MODEL_CATALOG,
+  modelFor,
+  type ModelTier,
+  type Subscription,
+  type TtsLang,
+} from "./elevenlabs";
 
 const DAY_MS = 86_400_000;
 
@@ -82,14 +88,18 @@ export function planBudget(sub: Subscription | null, now = Date.now()): BudgetPl
   };
 }
 
-export function modelForBudget(b: BudgetPlan): { id: string; creditsPerChar: number; label: string } {
+// โมเดลขึ้นกับ "ภาษาก่อน งบทีหลัง" — เลือก tier ที่พูดภาษานั้นไม่ได้ = เสียงพัง
+export function modelForBudget(
+  b: BudgetPlan,
+  lang: TtsLang
+): { id: string; creditsPerChar: number; label: string } {
   const forced = process.env.TTS_FORCE_MODEL;
   if (forced) {
-    const hit = Object.values(MODELS).find((m) => m.id === forced);
-    if (hit) return hit;
+    const hit = Object.values(MODEL_CATALOG).find((m) => m.id === forced);
+    if (hit) return { id: hit.id, creditsPerChar: hit.creditsPerChar, label: hit.label };
     return { id: forced, creditsPerChar: 1.0, label: "กำหนดเอง" };
   }
-  return MODELS[b.tier];
+  return modelFor(b.tier, lang);
 }
 
 export function describeBudget(b: BudgetPlan): string {

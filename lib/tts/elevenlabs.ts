@@ -10,18 +10,53 @@ export function ttsEnabled(): boolean {
   return Boolean(KEY());
 }
 
-// ── โมเดล + ตัวคูณเครดิต (ราคาที่ ElevenLabs คิดต่ออักขระ) ──
-// flash/turbo = ครึ่งเครดิตต่ออักขระ, multilingual v2 = เต็ม
-export const MODELS = {
-  quality: { id: "eleven_multilingual_v2", creditsPerChar: 1.0, label: "คุณภาพสูง" },
-  balanced: { id: "eleven_turbo_v2_5", creditsPerChar: 0.5, label: "สมดุล" },
-  economy: { id: "eleven_flash_v2_5", creditsPerChar: 0.5, label: "ประหยัด/เร็ว" },
+// ── แคตตาล็อกโมเดล ──
+// langs มาจากการยิง API จริง ไม่ใช่เอกสาร: ส่ง language_code "th" ไปที่
+// multilingual_v2 / turbo_v2_5 / flash_v2_5 ได้ HTTP 400 unsupported_language
+// ทั้งสามตัว มีแค่ eleven_v3 กับ eleven_v4 ที่รับภาษาไทย
+// นี่คือต้นเหตุที่เสียงไทยรอบแรกฟังไม่รู้เรื่อง — โมเดลพูดไทยไม่ได้ตั้งแต่ต้น
+export const MODEL_CATALOG = {
+  v4: { id: "eleven_v4", creditsPerChar: 0.5, label: "v4", langs: ["th", "en"] },
+  v3: { id: "eleven_v3", creditsPerChar: 1.0, label: "v3", langs: ["th", "en"] },
+  multilingual: {
+    id: "eleven_multilingual_v2",
+    creditsPerChar: 1.0,
+    label: "multilingual v2",
+    langs: ["en"],
+  },
+  turbo: { id: "eleven_turbo_v2_5", creditsPerChar: 0.5, label: "turbo v2.5", langs: ["en"] },
+  flash: { id: "eleven_flash_v2_5", creditsPerChar: 0.5, label: "flash v2.5", langs: ["en"] },
 } as const;
 
-export type ModelTier = keyof typeof MODELS;
+export type ModelKey = keyof typeof MODEL_CATALOG;
+export type ModelTier = "quality" | "balanced" | "economy";
+export type TtsLang = "th" | "en";
+
+// tier ของงบ → โมเดล แยกตามภาษา
+const TIER_MAP: Record<TtsLang, Record<ModelTier, ModelKey>> = {
+  // ไทยเลือกได้แค่ v3/v4 จึงไม่มี tier "ประหยัด" ที่พูดไทยได้จริง
+  // ทุก tier ชี้ v4 (ค่าเริ่มต้นของ workspace และถูกกว่าที่วัดได้)
+  // การคุมงบสำหรับภาษาไทยจึงทำผ่าน "ปริมาณ" (runCap) ไม่ใช่ผ่านโมเดล
+  th: { quality: "v4", balanced: "v4", economy: "v4" },
+  en: { quality: "multilingual", balanced: "turbo", economy: "flash" },
+};
+
+export function modelFor(
+  tier: ModelTier,
+  lang: TtsLang
+): { id: string; creditsPerChar: number; label: string } {
+  const m = MODEL_CATALOG[TIER_MAP[lang][tier]];
+  return { id: m.id, creditsPerChar: m.creditsPerChar, label: m.label };
+}
+
+// ส่ง language_code ได้ไหม — กันยิงแล้วโดน 400 unsupported_language
+export function supportsLanguage(modelId: string, lang: TtsLang): boolean {
+  const hit = Object.values(MODEL_CATALOG).find((m) => m.id === modelId);
+  return hit ? (hit.langs as readonly string[]).includes(lang) : false;
+}
 
 export function creditsPerChar(modelId: string): number {
-  const hit = Object.values(MODELS).find((m) => m.id === modelId);
+  const hit = Object.values(MODEL_CATALOG).find((m) => m.id === modelId);
   return hit?.creditsPerChar ?? 1.0;
 }
 

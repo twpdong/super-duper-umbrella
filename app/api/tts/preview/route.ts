@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const result = normalize(text, lang, profile);
 
   const budget = planBudget(await getSubscription());
-  const model = modelForBudget(budget);
+  const model = modelForBudget(budget, result.languageCode);
   const credits = Math.ceil(result.chars * creditsPerChar(model.id));
 
   return NextResponse.json({
