@@ -74,9 +74,13 @@ async function status() {
   console.log(`  code revision: ${s.codeRevision}`);
   console.log("\n── โควตา ──");
   console.log(`  ${s.budgetSummary}`);
-  console.log(`  โมเดลที่จะใช้: ${s.model.id} (${s.model.label}, ${s.model.creditsPerChar} เครดิต/อักขระ)`);
+  // โมเดลขึ้นกับภาษาของเนื้อหา จึงแสดงทั้งสองภาษา
+  for (const [lang, m] of Object.entries(s.model ?? {})) {
+    console.log(`  โมเดล (${lang}): ${m.id} (${m.label}, ${m.creditsPerChar} เครดิต/อักขระ)`);
+  }
   if (!w.elevenlabs) console.log("\n⚠️  ยังไม่ได้ตั้ง ELEVENLABS_API_KEY — ทุกคำสั่งจะเป็น dry-run");
   if (!w.database) console.log("⚠️  ยังไม่ได้ตั้ง Supabase — ตรวจงานซ้ำไม่ได้ เสี่ยงจ่ายเครดิตซ้ำ");
+  if (!w.storage) console.log("⚠️  ยังไม่ได้ตั้ง storage — เสียงจะถูกทิ้ง ระบบจะไม่ยอมจ่ายเครดิต");
 }
 
 async function voices() {
