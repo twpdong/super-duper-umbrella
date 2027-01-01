@@ -12,6 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type {
+  BudgetPlan,
   ContentItem,
   CycleReport,
   RenderOutcome,
@@ -29,6 +30,7 @@ import {
   resolveVoice,
   ttsEnabled,
   creditsPerChar,
+  supportsLanguage,
 } from "./elevenlabs";
 import { uploadAudio, concatMp3, audioPath, storageEnabled } from "./store";
 import { insertRows, selectRows, dbEnabled, logSource } from "@/lib/db";
@@ -73,13 +75,19 @@ const PLACEHOLDER_VOICE = "voice-unset";
 function buildPlan(
   item: ContentItem,
   phash: string,
-  modelId: string,
+  budget: BudgetPlan,
   dryRun: boolean
 ): RenderPlan | null {
   const profile = loadProfile();
   const normalized = normalize(item.text, item.lang, profile);
+
+  // โมเดลต้องเลือก "ต่อชิ้น" เพราะแต่ละชิ้นภาษาไม่เหมือนกัน และโมเดลที่พูด
+  // ภาษานั้นไม่ได้จะให้เสียงที่ฟังไม่ออก (หรือ 400 ถ้าส่ง language_code ไปด้วย)
+  const modelId = modelForBudget(budget, normalized.languageCode).id;
+
+  // เลือกเสียงด้วยภาษาที่สรุปแล้ว ไม่ใช่ "mixed" ที่ตัดสินใจอะไรไม่ได้
   const voiceId =
-    resolveVoice(normalized.langDetected, item.voiceId) ?? (dryRun ? PLACEHOLDER_VOICE : null);
+    resolveVoice(normalized.languageCode, item.voiceId) ?? (dryRun ? PLACEHOLDER_VOICE : null);
 
   if (!voiceId) return null; // ไม่มีเสียงให้ใช้ → ผู้เรียกจัดการเป็น error รวม
 
@@ -135,10 +143,11 @@ async function renderItem(plan: RenderPlan, dryRun: boolean): Promise<RenderOutc
       modelId: plan.modelId,
       outputFormat: profile.voice.outputFormat,
       voiceSettings: profile.voice.settings,
-      // บอกภาษาเสมอ — ปล่อยว่างคือให้โมเดลเดาเอาจากข้อความ และบทเรียน
-      // สอนภาษามีศัพท์อังกฤษปนมากพอให้เดาพลาด จนอ่านอักษรไทยด้วย
-      // หน่วยเสียงอังกฤษ ได้เสียงที่ฟังไม่ออกทั้งสองภาษา
-      languageCode: plan.normalized.languageCode,
+      // บอกภาษาเมื่อโมเดลรับเท่านั้น — ส่งไปหาโมเดลที่ไม่รองรับได้ 400
+      // unsupported_language ทั้งคำขอ (ไม่ใช่แค่เสียงเพี้ยน)
+      languageCode: supportsLanguage(plan.modelId, plan.normalized.languageCode)
+        ? plan.normalized.languageCode
+        : undefined,
       applyTextNormalization: profile.voice.applyTextNormalization,
       // ต่อบริบทหน้า/หลัง เพื่อให้น้ำเสียงข้ามท่อนไม่สะดุด
       previousText: profile.voice.requestStitching ? segs[i - 1]?.text : undefined,
@@ -184,10 +193,10 @@ export async function runCycle(opts: RunOptions = {}): Promise<CycleReport> {
   const rev = await currentRevision();
   const phash = rev.profileHash;
 
-  // ── 2. งบเครดิต (ต้องรู้ก่อน เพราะมันกำหนดโมเดล → กระทบ renderKey) ──
+  // ── 2. งบเครดิต (ต้องรู้ก่อน เพราะมันกำหนด tier → โมเดล → กระทบ renderKey) ──
+  // โมเดลจริงเลือกใน buildPlan เพราะขึ้นกับภาษาของแต่ละชิ้น
   const sub = await getSubscription();
   const budget = planBudget(sub);
-  const model = modelForBudget(budget);
 
   // ไม่มี DB = dedupe ไม่ได้ → จำกัดวงเงินไว้ก่อน กันเรนเดอร์ซ้ำทุกรอบ
   if (!dbEnabled()) {
@@ -226,16 +235,25 @@ export async function runCycle(opts: RunOptions = {}): Promise<CycleReport> {
   }
 
   // ไม่มี API key = ยิงจริงไม่ได้อยู่แล้ว → ถอยเป็น dry-run แทนที่จะล้มทั้งรอบ
-  const effectiveDryRun = dryRun || !ttsEnabled();
+  // ไม่มีที่เก็บไฟล์ = จ่ายเครดิตแล้วเสียงถูกทิ้ง → ถอยเป็น dry-run เหมือนกัน
+  // (เจอจากการรันจริง: สองรอบเสีย 760 เครดิต ไม่ได้ไฟล์เสียงสักไฟล์)
+  const noStorage = !storageEnabled() && process.env.TTS_ALLOW_NO_STORAGE !== "1";
+  const effectiveDryRun = dryRun || !ttsEnabled() || noStorage;
   if (!ttsEnabled() && !dryRun) {
     errors.push("ไม่ได้ตั้ง ELEVENLABS_API_KEY — รันเป็น dry-run แทน");
+  }
+  if (noStorage && !dryRun && ttsEnabled()) {
+    errors.push(
+      "ไม่ได้ตั้ง storage — เสียงที่เรนเดอร์จะถูกทิ้ง จึงไม่ยอมจ่ายเครดิต " +
+        "(รันเป็น dry-run แทน; ตั้ง TTS_ALLOW_NO_STORAGE=1 ถ้าตั้งใจทิ้งจริง)"
+    );
   }
 
   // ── 4. REVISE + คิดราคา ──
   const plans: RenderPlan[] = [];
   let missingVoice = 0;
   for (const item of items) {
-    const p = buildPlan(item, phash, model.id, effectiveDryRun);
+    const p = buildPlan(item, phash, budget, effectiveDryRun);
     if (!p) {
       missingVoice++;
       continue;

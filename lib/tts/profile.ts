@@ -17,7 +17,7 @@ import { stableHash } from "./hash";
 
 // 1.1.0 — หัวข้อขึ้นท่อนใหม่เสมอ (เดิมหัวข้อไปห้อยท้ายท่อนก่อนหน้า)
 // 1.2.0 — บอก language_code เสมอ (เดิมเนื้อหาปนสองภาษาไม่ถูกบอกภาษา)
-export const PROFILE_VERSION = "1.2.0";
+export const PROFILE_VERSION = "1.3.0";
 
 export interface LexiconEntry {
   // regex string (case-insensitive, global) → คำอ่าน

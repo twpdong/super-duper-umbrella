@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const sub = await getSubscription();
   const budget = planBudget(sub);
-  const model = modelForBudget(budget);
+  // ไม่มีเนื้อหาให้ดูภาษา จึงรายงานทั้งสองภาษา — โมเดลต่างกันตามภาษา
+  const modelTh = modelForBudget(budget, "th");
+  const modelEn = modelForBudget(budget, "en");
   const profile = loadProfile();
   const source = getSource();
   const rev = await currentRevision();
@@ -35,7 +37,7 @@ export async function GET() {
       lexiconEntries: profile.lexicon.length,
     },
     codeRevision: rev.codeRevision,
-    model,
+    model: { th: modelTh, en: modelEn },
     budget,
     budgetSummary: describeBudget(budget),
     voices: (await listVoices()).slice(0, 25),
