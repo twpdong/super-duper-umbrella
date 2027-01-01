@@ -45,7 +45,7 @@ CHECK    ดึงเนื้อหาจาก source (ใช้ watermark จ
          เทียบ "ลายเซ็นชุดคำสั่ง" (profileHash) → รู้ว่ากติกาการอ่านเปลี่ยนไหม
    ↓
 REVISE   ตัด front matter / markdown / html / โค้ด / URL / emoji
-         ใส่คำอ่านจาก lexicon · ขยายตัวเลขไทยเป็นคำ · ตัดท่อนที่ขอบประโยค
+         ใส่คำอ่านจาก lexicon · ตัดท่อนที่ขอบประโยค
          ผ่านประตูคุณภาพ → บล็อกเนื้อหาที่ไม่คุ้มเรนเดอร์
    ↓
 PLAN     เรียงตาม priority → ตัดตามงบเครดิตของรอบ (pacing)
@@ -238,7 +238,7 @@ TTS_PROFILE_OVERRIDE={"chunk":{"targetChars":600}}
 |---|---|
 | `lib/tts/pipeline.ts` | ลูปหลัก check → revise → plan → execute → record |
 | `lib/tts/profile.ts` | **ชุดคำสั่งการอ่าน** (versioned + hashed) |
-| `lib/tts/normalize.ts` | ทำความสะอาด + lexicon + ตัวเลขไทย + ตัดท่อน + ประตูคุณภาพ |
+| `lib/tts/normalize.ts` | ทำความสะอาด + lexicon + ตัดท่อน + ประตูคุณภาพ |
 | `lib/tts/budget.ts` | quota pacing + เลือกโมเดลตามงบ |
 | `lib/tts/elevenlabs.ts` | client (TTS, subscription, voices) + retry |
 | `lib/tts/revision.ts` | ตรวจ code/profile revision |
@@ -256,7 +256,9 @@ TTS_PROFILE_OVERRIDE={"chunk":{"targetChars":600}}
   ถ้าเปลี่ยน `outputFormat` เป็น wav/pcm ต้องเปลี่ยนวิธีต่อไฟล์ด้วย
 - **ตัดคำภาษาไทย** — ตัดท่อนที่ขอบประโยค/วรรค ไม่ใช่ตัดคำจริง (ไม่ได้ใช้ dictionary)
   จุดตัดถูกเลื่อนเพื่อไม่ให้ลงกลางสระ/วรรณยุกต์ แต่ประโยคไทยยาวไม่มีวรรคอาจถูกหั่นที่ `maxChars`
-- **การขยายตัวเลขไทย** ข้ามรูปแบบที่เป็นเวอร์ชัน/วันที่/เวลา (`1.2.3`, `09:30`) โดยตั้งใจ
+- **ตัวเลข** ค่าเริ่มต้นคงรูปเลขอารบิกไว้ (`clean.expandThaiNumbers: false`) เพราะ
+  `eleven_v4` อ่าน `8,500` / `87%` / `16:30` ได้ถูกต้องและกินอักขระน้อยกว่าการสะกดเป็นคำ
+  เปิดเป็น `true` ได้ถ้าต้องใช้โมเดลรุ่นเก่า — ตัวแปลงจะข้ามรูปแบบเวอร์ชัน/เวลา (`1.2.3`, `09:30`) อยู่แล้ว
 - **เครดิตที่รายงานเป็นค่าประเมิน** จากจำนวนอักขระ × ตัวคูณของโมเดล
   ยอดจริงบนบิลอ้างอิงจาก ElevenLabs เสมอ
 - **maxDuration 300 วินาที** — เนื้อหาชุดใหญ่มากอาจต้องลด `TTS_ITEMS_PER_RUN` หรือรันถี่ขึ้น
