@@ -17,7 +17,7 @@ import { stableHash } from "./hash";
 
 // 1.1.0 — หัวข้อขึ้นท่อนใหม่เสมอ (เดิมหัวข้อไปห้อยท้ายท่อนก่อนหน้า)
 // 1.2.0 — บอก language_code เสมอ (เดิมเนื้อหาปนสองภาษาไม่ถูกบอกภาษา)
-export const PROFILE_VERSION = "1.3.0";
+export const PROFILE_VERSION = "1.4.0";
 
 export interface LexiconEntry {
   // regex string (case-insensitive, global) → คำอ่าน
@@ -46,7 +46,9 @@ export interface RenderProfile {
     codeBlockPlaceholder: string;
     urlPlaceholder: string; // URL อ่านแล้วแย่มาก → แทนด้วยคำ
     collapseWhitespace: boolean;
-    expandThaiNumbers: boolean; // 1250 → หนึ่งพันสองร้อยห้าสิบ
+    // false = คงเลขอารบิกไว้ ให้โมเดลอ่านเอง (v4/v3 อ่านได้ถูกและประหยัดอักขระ)
+    // true  = แปลงเป็นคำไทย (1250 → หนึ่งพันสองร้อยห้าสิบ) สำหรับโมเดลรุ่นเก่า
+    expandThaiNumbers: boolean;
   };
 
   // ── ประตูคุณภาพ (กันเผาเครดิตกับเนื้อหาขยะ) ──
@@ -112,7 +114,9 @@ export const DEFAULT_PROFILE: RenderProfile = {
     codeBlockPlaceholder: "(ตัวอย่างโค้ด ดูในเอกสารประกอบ)",
     urlPlaceholder: "ลิงก์ในเอกสาร",
     collapseWhitespace: true,
-    expandThaiNumbers: true,
+    // ปิด: ทดสอบกับ eleven_v4 แล้วอ่าน 8,500 / 87% / 16:30 ถูกต้อง และสั้นกว่า
+    // การสะกดเป็นคำ 24% (109 vs 144 อักขระ) = จ่ายน้อยลงโดยคุณภาพไม่ตก
+    expandThaiNumbers: false,
   },
   gate: {
     minChars: 60,
